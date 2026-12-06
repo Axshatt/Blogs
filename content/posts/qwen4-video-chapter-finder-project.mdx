@@ -1,0 +1,78 @@
+---
+title: "Qwen 4: Build a Video Chapter Finder With Verifiable Timestamps"
+excerpt: "Qwen 4's multimodal release suggests a practical project: turn short demonstration videos into chapter suggestions that users can inspect and correct."
+category: tutorial
+tags:
+  - Qwen
+  - multimodal AI
+  - video
+  - project ideas
+published: '2026-12-06'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+A chapter list makes a project demonstration easier to navigate. The difficult part is producing timestamps that actually land on the action being described.
+
+Hugging Face published its [Qwen 4 introduction on December 4, 2026](https://huggingface.co/blog/qwen4). It describes Qwen4-35B-A3B as a multimodal mixture-of-experts model accepting text, images, and video, with Apache-2.0 licensing and support across several inference runtimes.
+
+A useful student project is a chapter finder for short screen recordings or lab demonstrations. The application suggests a title and timestamp for each section, then lets a person inspect the video and correct the suggestions before exporting them. This is a proposed application, not a claim that the model already produces accurate chapter boundaries.
+
+## Start with a three-minute demonstration
+
+Record a small software task you understand: opening an application, entering sample data, running an operation, and checking the result. Use synthetic inputs. Write down where each meaningful step begins before asking a model to identify them.
+
+Keep the first version focused on visible actions. A video-capable model is not automatically an audio transcription system, and you should not claim that the application understands spoken explanations unless you implement and test that path separately.
+
+Choose three or four recordings with different pacing. Include one where the screen remains still while an operation runs. That makes “something visually changed” an imperfect shortcut for “a new chapter began.”
+
+## Turn suggestions into a reviewable timeline
+
+Give every model request an explicit scope: identify visible task transitions within the supplied clip and return tentative chapter boundaries. Keep the clip's position in the original recording outside the model so your application can map local offsets to the full timeline.
+
+A proposed internal record might look like this:
+
+```json
+{
+  "clip_start_seconds": 60,
+  "chapters": [
+    {
+      "offset_seconds": 12,
+      "title": "Inspect the generated report",
+      "visible_evidence": "The report panel replaces the input form",
+      "reviewed": false
+    }
+  ]
+}
+```
+
+This is your application's contract, not a guaranteed model response format. Validate it before rendering: offsets must be numeric, nonnegative, and inside the clip. Sort boundaries and flag duplicates. A chapter title should describe the action rather than infer an outcome that the video does not establish.
+
+The player can then seek to 72 seconds in this example. Show the proposed title beside that point and give the reviewer controls to move, rename, or delete it.
+
+## Account for what the runtime actually sees
+
+The Hugging Face introduction describes a processor that samples video at two frames per second. That is a reason to test brief transitions carefully, rather than assuming every visible frame reaches the model. It also documents runtime-specific setup for video input. [Source: architecture and video examples](https://huggingface.co/blog/qwen4)
+
+Record the exact runtime, model revision, input handling, and clip settings you use. Avoid applying one implementation's frame-sampling behavior to every supported runtime.
+
+Start with a short clip that loads successfully on your hardware. Model weights, runtime overhead, and video processing all matter; an active-parameter count is not a complete memory requirement. If you use hosted inference, label it accordingly and check upload permissions before sending recordings.
+
+## Measure boundary quality separately from title quality
+
+For each expected transition, define a tolerance before running the test. You might initially accept a suggestion within three seconds of the annotated boundary for a slow software demonstration. That is an editorial project choice, not a published benchmark standard.
+
+Match each suggestion to at most one expected boundary. Count extra suggestions and missed transitions separately. Otherwise, generating many nearby timestamps can look artificially successful.
+
+Review titles with a second question: does the text describe what is visibly happening at that time? A correctly timed chapter named “Tests passed” is still wrong when the screen only shows tests starting.
+
+Compare clear recordings with a smaller-resolution export. Report how often the reviewer needed to adjust a timestamp or rewrite a title. Those corrections help explain the application's practical usefulness more directly than a polished example alone.
+
+## Export only after review
+
+Provide a preview of the complete chapter list before copying or downloading it. Mark unreviewed suggestions clearly. Store the approved list separately from raw model output so a later retry does not silently overwrite someone's corrections.
+
+A strong final submission includes original sample videos, annotated boundaries, model suggestions, reviewed exports, and a short explanation of the failures. Show one missed transition and how the interface lets a user repair it.
+
+The model is one part of the system. The project's value is a workflow that turns a tentative interpretation of a video into navigation someone can verify.
