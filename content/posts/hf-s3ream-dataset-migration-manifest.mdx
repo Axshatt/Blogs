@@ -1,0 +1,104 @@
+---
+title: "hf-s3ream: Verify Your Dataset Migration Beyond File Counts"
+excerpt: "Hugging Face's new S3 transfer tool moves large datasets cloud to cloud. Build a small manifest checker to make migration results easier to trust."
+category: tutorial
+tags:
+  - data engineering
+  - Hugging Face
+  - Python
+  - project ideas
+published: '2026-12-13'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+A dataset copy can report the right number of files and bytes while leaving an important question unanswered: are the contents the same?
+
+On **December 11, 2026**, Hugging Face introduced [hf-s3ream](https://huggingface.co/blog/hf-s3ream), an open-source tool for copying large S3 datasets into Hugging Face Storage Buckets. The transfer runs on HF Jobs rather than through your laptop. Its documented final check compares file counts, names, and sizes; it does not compare content checksums.
+
+That distinction suggests a useful data engineering project: build a migration manifest checker before attempting a large transfer. You can develop the checker entirely with synthetic files on your laptop.
+
+## Decide what “copied correctly” means
+
+For a first version, define success as preserving the relative path and exact bytes of every file in a frozen source directory. An extra destination file should also be visible in the report.
+
+Keep the source fixed during the experiment. If files change while you hash them, your manifest may describe several different moments rather than a coherent dataset snapshot.
+
+For a real cloud migration, document how you identify the source version or snapshot. Do not promise a point-in-time comparison unless your inventory and reads actually refer to the same source state.
+
+## Build a local manifest
+
+This example maps relative paths to sizes and SHA-256 hashes. It streams each file in chunks instead of loading the whole file into memory.
+
+```python
+from hashlib import sha256
+from pathlib import Path
+
+def manifest(directory):
+    root = Path(directory)
+    if not root.is_dir():
+        raise ValueError(f"Not a directory: {root}")
+
+    result = {}
+    for path in sorted(root.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"Symlinks are outside this demo: {path}")
+        if not path.is_file():
+            continue
+
+        digest = sha256()
+        size = 0
+        with path.open("rb") as handle:
+            while chunk := handle.read(1024 * 1024):
+                size += len(chunk)
+                digest.update(chunk)
+
+        key = path.relative_to(root).as_posix()
+        result[key] = {"bytes": size, "sha256": digest.hexdigest()}
+    return result
+```
+
+This is a local prototype, not a cloud-bucket inventory implementation. It rejects symlinks so the example's file boundary is explicit. It also does not preserve permissions, timestamps, or empty directories; extend the contract if those matter to your dataset.
+
+Create two small directories with identical fixtures and compare their manifests:
+
+```python
+source = manifest("source-fixtures")
+destination = manifest("destination-fixtures")
+
+missing = sorted(source.keys() - destination.keys())
+extra = sorted(destination.keys() - source.keys())
+changed = sorted(
+    key for key in source.keys() & destination.keys()
+    if source[key] != destination[key]
+)
+
+print({"missing": missing, "extra": extra, "changed": changed})
+```
+
+Before relying on the result, make one deliberate change in the destination that preserves file size. For example, replace a four-byte value with a different four-byte value. A size-only check cannot catch that change; this comparison should.
+
+## Make failures part of the demonstration
+
+Test a missing file, an unexpected destination file, a renamed file, an empty file, and a same-size content change. Keep the expected report beside each fixture.
+
+An unreadable file should fail the run visibly. Do not skip it and then declare the remaining dataset verified. Record whether the manifest completed successfully before interpreting an empty difference list.
+
+For a larger application, write the manifests to separate immutable artifacts and include the dataset identifier, collection time, and checker version. Keep the report linked to those artifacts so another person can reproduce the comparison.
+
+## Connect it to a transfer carefully
+
+The hf-s3ream announcement includes CLI and browser workflows, a planning stage, and cost controls. It also explains that source files added after the initial listing require another pass. [Read the transfer workflow and limitations](https://huggingface.co/blog/hf-s3ream).
+
+My recommendation is to keep transfer status and content verification as separate states in your UI. “Transfer finished” is an operational result. “All files in this manifest match” is a more specific verification result.
+
+Hashing every destination object can require reading substantial data again. Plan that work and its cost instead of treating it as free. If you check only a sample, report the selection method and call it a sample check. Do not expand the conclusion to files you did not read.
+
+For an actual transfer, start with a small authorized prefix and review the plan before launching jobs. This article does not initiate a transfer or establish costs for your account.
+
+## Turn the checker into a useful project
+
+A strong student submission has a fixture generator, a manifest format, a comparison engine, and a report showing exactly which paths need attention. Add a retry list as a proposed action, with a preview before any files are copied or overwritten.
+
+Include a demonstration where the transfer's size totals look correct but the manifest catches a deliberate content change. That makes the engineering contribution clear: you defined what verification means and built evidence for that claim.
