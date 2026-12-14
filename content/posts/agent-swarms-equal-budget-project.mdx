@@ -1,0 +1,76 @@
+---
+title: "Before Building an Agent Swarm, Give One Agent the Same Budget"
+excerpt: "A new Hugging Face tutorial asks when agent communication helps. Turn that question into a small, reproducible evaluation project."
+category: tutorial
+tags:
+  - AI agents
+  - evaluation
+  - machine learning
+  - project ideas
+published: '2026-12-14'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+Four agents can look more capable than one simply because they get four times the opportunity to work. If you want to show that collaboration improves your application, the comparison needs to account for that extra work.
+
+On **December 11, 2026**, Hugging Face published [a practical tutorial on agent swarms and communication](https://huggingface.co/blog/training-swarms-part-2). It compares a single solver, independent voting, and a communicating team under a shared generation budget. It also separates problems where information is split between agents from problems where everyone sees the same evidence.
+
+That distinction is a useful starting point for a final-year project. Instead of adding several agent roles to a chatbot and calling the result collaborative, build an experiment that can explain when exchanging evidence changes the answer.
+
+## Pick a task with an answer key
+
+Use a fictional room-allocation problem. Each case contains several rooms and constraints: capacity, equipment, opening hours, and accessibility. The task is to choose a room satisfying every requirement, or report that none qualifies.
+
+Generate small cases and calculate the correct result with ordinary code. For the first version, ensure that each case has either one valid room or none. Avoid subjective questions where the evaluator has to decide which fluent answer sounds better.
+
+Include a tempting decoy: a room that matches most requirements but fails one decisive condition. Keep the task data synthetic so every fixture and trace can be published.
+
+## Compare three systems
+
+Here is a suggested experimental design:
+
+| System | How it works |
+| --- | --- |
+| Solo | One model instance receives the task and the full generation allowance |
+| Independent group | Several instances answer privately, followed by a fixed voting rule |
+| Communicating team | The same number of instances exchange limited evidence before answering |
+
+Specify the total generation allowance before testing. Include team messages and any final selection call in that total. Record actual usage as well as configured limits; identical caps do not ensure identical consumption.
+
+Keep the model, sampling settings, answer format, and task set constant. If one configuration uses a larger model, you have changed another variable.
+
+The Hugging Face tutorial provides a [local exercise and downloadable artifacts](https://huggingface.co/blog/training-swarms-part-2#practical-swarm-on-a-laptop). Use it to understand the mechanics, but distinguish its supplied benchmark from your own room-allocation experiment.
+
+## Run both information conditions
+
+In the first condition, every solver can read the complete room table. This asks whether collaboration helps when a single solver already has all the evidence.
+
+In the second condition, divide the evidence among team members. For example, one sees capacities and another sees equipment. Compare the team with a solo solver that receives the combined evidence, and label that comparison clearly. It tests whether the architecture can gather distributed information; it does not establish that multiple agents are intrinsically better reasoners.
+
+Don't mix the two conditions into one headline score. A team that helps with scattered evidence may add little value when the evidence already fits in one prompt.
+
+## Make evidence exchange inspectable
+
+Ask agents to share room IDs and specific constraint facts rather than just vote for a favorite room. Your host application can validate shared facts against the synthetic source table.
+
+For each final answer, save the case ID, proposed room, messages exchanged, generation usage, and elapsed time. Reject an invalid room ID before scoring it. Count malformed output and timeouts separately from correct “no room qualifies” answers.
+
+A useful trace viewer shows which fact ruled out the decoy and whether that fact reached the final decision. It should also expose cases where a confident recommendation caused several agents to repeat the same mistake.
+
+## Keep accuracy, voting, and coverage distinct
+
+Hugging Face's tutorial distinguishes majority-vote accuracy from pass@n: the latter counts a case as covered whenever at least one independent attempt is correct. That coverage measure uses the answer key after the fact; it is not an implementable perfect selector. [Source: baseline definitions](https://huggingface.co/blog/training-swarms-part-2#whats-the-baseline-for-a-swarm)
+
+In your report, show how often the independent group contained a correct answer and how often its voting rule actually selected it. That gap helps identify whether the challenge is solving the task or recognizing a good solution.
+
+Also report elapsed time. Sequential local execution and parallel hosted execution have different operating constraints. Record the execution mode rather than attributing every timing difference to communication.
+
+## Publish a conclusion small enough to defend
+
+Split development cases from a held-out evaluation set. Use the development set to refine prompts, then freeze them before running the evaluation. Repeat runs where practical and keep raw outcomes, including failures.
+
+Your final deliverables can be a fixture generator, a deterministic scorer, three runner configurations, and a results page. A small experiment where the team fails to beat the solo baseline is still useful if it explains the conditions and costs accurately.
+
+The goal is to learn which architecture earns its complexity for your task. More agents are a design choice; the experiment supplies the evidence for keeping them.
