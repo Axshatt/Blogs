@@ -1,0 +1,51 @@
+---
+title: "Build an Offline Lab Checklist With Gradium’s Small Phonon Models"
+excerpt: "Use the new English text-to-speech models to build a checklist that works offline, then test whether it reads numbers and units correctly."
+category: tutorial
+tags:
+  - text-to-speech
+  - edge AI
+  - accessibility
+  - project ideas
+published: '2026-12-16'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+A talking checklist is useful when both hands are busy. A talking checklist that reads “4.7 kiloohms” as “47 ohms” is a debugging problem. If you're building a speech feature for a final-year project, test whether listeners catch the right value before you spend time polishing the voice.
+
+Gradium [released three smaller English Phonon models on December 15, 2026](https://huggingface.co/blog/phonon-small), following the original Phonon release on October 20. The smallest variant includes nine built-in voices. Gradium lists its quantized download at 11.5 MB including the audio codec and says the released weights are under CC BY-NC 4.0. Download size does not tell you peak memory or how long playback takes to start.
+
+## Generate one clip before building a UI
+
+Use the [Phonon runtime instructions](https://github.com/gradium-ai/xn-ptts) to set up the CLI. With `uv` installed, adapt Gradium's example to generate one WAV with a built-in voice:
+
+```bash
+uvx ptts --lang en --model hf://gradium/phonon-4.5m-en-9voices \
+  "Select the four point seven kiloohm resistor." -o resistor.wav
+```
+
+Listen to the WAV and check the decimal and the unit. The first invocation may fetch the tool and model artifacts; it is a setup test, not proof of offline operation. For reproducible results, record the CLI version, model revision, and device.
+
+## Keep the first version small
+
+Write six short steps for a simulated electronics lab. Store the displayed text and the text you want spoken as separate fields. For example, the display can say **4.7 kΩ** while the spoken field says **four point seven kiloohms**. Map both to the same step ID so an edit cannot accidentally attach old audio to a new instruction.
+
+Start by generating the clips ahead of time and bundling them with the checklist. That gives you a baseline that can play prerecorded instructions without running a model. Add runtime synthesis only if users need to edit the checklist and hear new text without downloading a replacement clip.
+
+Give the user explicit play, replay, and stop controls. Keep the text visible while it plays, and don't advance the checklist automatically when the clip ends. If audio fails, the user should still be able to read the current step.
+
+## Test the words that carry the instruction
+
+Build a small evaluation set with decimals, leading zeros, abbreviations, and similar-sounding component IDs. For each line, mark the exact fields a listener needs to recover. A listener who understands the whole sentence except for the value has still missed a critical part of the instruction.
+
+Compare raw display text with text prepared for speech using the same model and voice. Ask a classmate to transcribe the target fields without seeing the input, then count exact matches by field type. Keep a few inputs out of development so the spoken-text rules aren't fitted to every line you test.
+
+## Prove the offline behavior you claim
+
+After installing and caching the dependencies, close the app, disconnect the device from the network, and start it again. If you claim offline synthesis, edit a step to an unseen value and generate its audio while still disconnected. If you only support bundled clips, verify that those play on a fresh launch and describe the demo as offline playback.
+
+Measure time from pressing Play to hearing sound on the intended device. Record the first run after launch separately from repeated plays. A cached WAV, a warmed inference process, and a cold model load answer different questions.
+
+For the final submission, include the checklist, raw and prepared phrases, listening results, and a short recording of the offline test. That gives a reviewer enough evidence to decide whether runtime synthesis adds something useful over shipping six WAV files.
