@@ -1,0 +1,56 @@
+---
+title: "Kubernetes 1.38: Test a Pod Resize Without Replacing the Pod"
+excerpt: "Pod-level resize is now stable. Build a small lab that distinguishes an accepted request, an applied resource change, and an application restart."
+category: tutorial
+tags:
+  - Kubernetes
+  - DevOps
+  - developer tools
+  - project ideas
+published: '2026-12-17'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+When Kubernetes accepts a request for more CPU, when does the workload actually get it? Those can be two different moments. And even when the Pod keeps its identity, an individual container can restart.
+
+The [Kubernetes 1.38 release announcement](https://kubernetes.io/blog/2026/12/16/kubernetes-v1-38-release/) on December 16, 2026 marked both Pod-level resources and in-place Pod-level resize as stable. The [resize guide](https://kubernetes.io/docs/tasks/configure-pod-container/resize-pod-resources/), updated before the release, explains how to change the shared CPU or memory budget of a running Pod without recreating it. This gives a student infrastructure project a concrete question to answer: what evidence shows that a resize actually reached the workload?
+
+## Start with a disposable Pod
+
+Use a test cluster with a Kubernetes 1.38 Linux worker and a compatible container runtime. Check the client and server versions with `kubectl version` and verify the active context before making changes. The official guide has a two-container manifest under **Example: Resizing Pod-Level Resources**. Save that manifest as `pod-level-resize.yaml` and work in a test namespace. Its starting CPU request and limit are both 200 millicores, so the CPU change below preserves that equality.
+
+```bash
+kubectl create namespace resize-lab
+kubectl -n resize-lab apply -f pod-level-resize.yaml
+kubectl -n resize-lab get pod pod-level-resize-demo -o yaml
+```
+
+Wait for both containers to become ready before collecting the baseline. Record the Pod UID and each container's restart count. A UID is more useful than the name here: a replacement Pod can use the same name.
+
+## Capture desired and actual resources
+
+Request 300 millicores at the Pod level while leaving memory alone:
+
+```bash
+kubectl -n resize-lab patch pod pod-level-resize-demo \
+  --subresource=resize --type=merge \
+  -p '{"spec":{"resources":{"requests":{"cpu":"300m"},"limits":{"cpu":"300m"}}}}'
+
+kubectl -n resize-lab get pod pod-level-resize-demo -o yaml
+```
+
+An accepted patch changes the desired resources in `spec.resources`. Compare those with `status.resources`, which describes what is configured on the node. The guide also documents pending and in-progress conditions. If the update hasn't landed, keep observing within a bounded time window and record the condition and reason. Don't mark the run complete just because the patch returned successfully.
+
+The official example gives the two containers different CPU resize policies. It expects the container marked `NotRequired` to retain its restart count and the other to restart when its inherited CPU limit changes. Check both counts against your baseline. The useful result is three separate observations: whether the requested allocation took effect, whether the UID stayed the same, and whether either container restarted.
+
+## Turn the observations into a small project
+
+Build a read-only recorder that collects the Pod UID, desired CPU, actual CPU, resize conditions, and restart counts at each observation. Write those records as JSON lines so another person can inspect what happened between submission and completion. Start with a few seconds between reads and stop on completion or timeout.
+
+Test the recorder against saved snapshots as well as the live cluster. A useful fixture is a Pod whose spec shows 300m while its status still shows 200m. Another is a Pod with the same name and a different UID. Your summary should classify the first as unapplied and the second as a replacement. Label synthetic snapshots as fixtures in the report.
+
+If you add an HTTP probe to measure continuity, run it throughout the resize and report the interval between probes. Zero failed samples only tells you that your probe did not observe a failure at that interval. It does not prove that there was no interruption.
+
+When the test is finished, remove the demo resources. Submit the manifest, recorder, raw observations, and one short explanation of a pending or restart case. The clearest demo shows why **request accepted**, **allocation applied**, and **service stayed reachable** deserve separate labels.
