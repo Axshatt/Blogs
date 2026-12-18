@@ -1,0 +1,70 @@
+---
+title: "Lighthouse 13.9: Build a Performance Regression Lab for Your Web Project"
+excerpt: "Use repeated mobile audits to tell a slow page from a noisy measurement, and turn the results into a reproducible portfolio demo."
+category: tutorial
+tags:
+  - Lighthouse
+  - web performance
+  - developer tools
+  - project ideas
+published: '2026-12-18'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+If your final-year project has a web interface, pick one page where a slowdown would matter. A campus event listing is a good candidate. Can someone on a modest phone see the first event quickly after opening the page? A repeatable lab gives you something to show in a demo and a check you can rerun after changing the page.
+
+The Lighthouse team released [version 13.9.0 on December 17, 2026](https://github.com/GoogleChrome/lighthouse/releases/tag/v13.9.0). The release skips some trace processing work and expands source map support to index maps, which can help when inspecting output from build tools that emit them. The team also listed expected rollouts for Chrome DevTools and PageSpeed Insights. Pin the CLI for this exercise so that both measurements use the same audit version regardless of those rollout dates.
+
+## Measure one route and one change
+
+Use a production build with fixed test data and no sign-in. Keep the route, Chrome version, machine, and Lighthouse settings the same. For an event listing, one experiment is to re-encode the above-the-fold hero image at a smaller file size while preserving its dimensions and placement. First check the report to see whether that image is the Largest Contentful Paint (LCP) element. If a different element owns LCP, the image experiment may be better evaluated with transferred bytes.
+
+Start your production server on port 3000, then run this from the project root with Chrome installed and Node.js 22.19 or newer. The [CLI documentation](https://github.com/GoogleChrome/lighthouse/tree/v13.9.0#using-the-node-cli) describes JSON output and Chrome flags.
+
+```bash
+set -e
+url=http://localhost:3000/events
+label=baseline
+mkdir -p "reports/$label"
+
+for run in 1 2 3 4 5; do
+  npx --yes lighthouse@13.9.0 "$url" \
+    --only-categories=performance \
+    --chrome-flags="--headless" \
+    --output=json \
+    --output-path="reports/$label/$run.json"
+done
+```
+
+Open the route first and confirm the expected content loads. Use the default mobile configuration throughout. Once you have five baseline reports, rebuild with the image change, restart the server, and rerun the block with `label=candidate`. If the machine is busy or the advantage is small, repeat in the opposite order to check whether the first result depended on when you ran it. Lighthouse documents several [sources of measurement variability](https://github.com/GoogleChrome/lighthouse/blob/main/docs/variability.md), including contention from other processes and differences in page behavior.
+
+## Compare the median and the spread
+
+Run the following with `jq` installed. It fails when a report contains a runtime error or lacks a numeric LCP measurement.
+
+```bash
+for label in baseline candidate; do
+  printf '%s\n' "$label"
+  jq -es '
+    map(
+      if .runtimeError then error(.runtimeError.message)
+      else .audits["largest-contentful-paint"].numericValue
+      end
+    )
+    | if length == 5 and all(.[]; type == "number")
+      then sort | {min_ms: .[0], median_ms: .[2], max_ms: .[4]}
+      else error("Expected five numeric LCP measurements")
+      end
+  ' "reports/$label/"*.json || exit 1
+done
+```
+
+A lower candidate median is a signal to investigate. When the two ranges overlap heavily, look at the individual reports and retest before attributing the difference to your code. Check the final URL and LCP element too. Accidentally measuring a redirect to a lighter page could produce a good-looking number for the wrong route. Save the commit IDs and browser version alongside the reports so you can reproduce the comparison later.
+
+## Turn the lab into a project deliverable
+
+Ship a script that measures one route, the raw JSON from both builds, and a short README that explains the change and what the measurements show. Include one deliberate regression, such as swapping in a heavier hero image, and show how the reports help diagnose it. A finding that the image shrank while LCP stayed inside the baseline range is worth including. It gives you a concrete reason to inspect the rest of the loading path.
+
+If you add this check to CI, start by uploading results on each run. After collecting several unchanged baselines on the same runner, choose a tolerance that exceeds the usual noise and agrees with the page's performance budget. Treat it as a lab regression threshold. A real-user performance target needs field measurements across actual devices and connections.
