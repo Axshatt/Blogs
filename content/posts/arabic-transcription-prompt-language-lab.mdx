@@ -1,0 +1,78 @@
+---
+title: "Arabic Speech Recognition: Test Whether Prompt Language Changes Your Transcript"
+excerpt: "Build a paired transcription experiment that measures word errors and catches blank outputs before you choose a prompt for your project."
+category: tutorial
+tags:
+  - speech recognition
+  - machine learning
+  - evaluation
+  - project ideas
+published: '2026-12-19'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+A transcription model can return fluent text and still fail at the first requirement: writing down what the speaker said. If you are building Arabic captions for a student project, test whether asking for a transcript in Arabic changes the output on the same recordings.
+
+In a [December 18 analysis of Nemotron 3.5 Transcribe](https://huggingface.co/blog/nvidia/nemotron-transcribe-arabic-prompts), NVIDIA reported 56.55% word error rate (WER) for its English instruction and 45.27% for its Arabic instruction on a matched run of 6,189 SADA clips. That's an 11.28 percentage point difference. The authors also translated the instructions in both directions and found that wording mattered alongside language. Their six-dataset comparison used different hardware across the English and Arabic runs, so the matched SADA run is the cleaner example to build from.
+
+## Use the same clips for both prompts
+
+Pick 30 to 50 short clips with Arabic reference transcripts. Use recordings you have permission to process, especially if inference runs on a hosted service. Label a few conditions you can check manually, such as quiet speech, background noise and code-switching. Keep clips from the same source recording together when you split data.
+
+Choose an instruction-following speech model you can run consistently. The [Nemotron model card](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B) documents how to send the instruction in the user message and leave the system message empty for transcription. Its example vLLM server configuration targets an 80 GB H100. If your team lacks suitable hardware, choose an instruction-following checkpoint you can access, or build the scorer and review interface using saved outputs before arranging inference time.
+
+Start with a bilingual reviewer checking that the two instructions ask for the same thing. For example:
+
+- English — Transcribe the speech verbatim in Arabic script. Preserve the spoken dialect and do not translate.
+- Arabic — اكتب الكلام كما قيل بالحروف العربية. حافظ على اللهجة المنطوقة ولا تترجم.
+
+Send each clip twice in separate requests, once per prompt, using the same model revision, audio preprocessing, decoding settings and output limit. Save one JSON object per clip in `runs.jsonl` with the fields `clip_id`, `reference`, `english_prompt_output` and `arabic_prompt_output`. Keep latency and request errors in a separate log. Rerun failed requests before scoring and report any clips still missing a paired result. Preserve genuine empty model responses as empty strings so their errors count.
+
+## Score both runs with one text policy
+
+Decide with your reviewer what counts as a difference. The example below applies Unicode NFC and collapses whitespace. It keeps punctuation, diacritics, and script differences. If you want to ignore some of those differences, document the policy before comparing prompts and apply it equally to references and outputs.
+
+Install `jiwer` in a virtual environment with `python -m pip install jiwer`. The [JiWER usage guide](https://jitsi.github.io/jiwer/usage/) describes the word-level counts used in the example. Save this as `score.py` and run `python score.py`.
+
+```python
+import json
+import unicodedata
+from pathlib import Path
+
+from jiwer import process_words
+
+
+def normalize(text):
+    return " ".join(unicodedata.normalize("NFC", text).split())
+
+
+rows = [
+    json.loads(line)
+    for line in Path("runs.jsonl").read_text(encoding="utf-8").splitlines()
+    if line.strip()
+]
+clip_ids = {row["clip_id"] for row in rows}
+references = [normalize(row["reference"]) for row in rows]
+if not rows or not all(references) or len(clip_ids) != len(rows):
+    raise ValueError("Use unique clip IDs and nonempty spoken references.")
+
+for field in ("english_prompt_output", "arabic_prompt_output"):
+    outputs = [normalize(row[field]) for row in rows]
+    scores = process_words(references, outputs)
+    blanks = outputs.count("")
+    print(f"{field}: WER={scores.wer:.1%}, empty={blanks}/{len(rows)}")
+    print(
+        f"  substitutions={scores.substitutions}, "
+        f"deletions={scores.deletions}, insertions={scores.insertions}"
+    )
+```
+
+This computes WER from the total word edits across the clips divided by the total number of reference words. A long clip contributes more words than a short one. Keep the same paired clip list for both runs, and show counts when reporting results for a condition with only a few clips.
+
+## Review the errors that matter for captions
+
+Make a small report that shows the reference, both outputs and the recording condition side by side. Review a few clips where each prompt won, a few where neither helped, and every blank output. Ask a reviewer to label missing phrases, unexpected scripts, translated speech and code-switching errors. Save raw outputs alongside any normalized copies so reviewers can see what a viewer would actually read.
+
+If one prompt looks better, freeze it and compare again on speakers or source recordings you held out at the start. Include the prompts, model revision, normalization policy and clip counts in the project README. That gives a reader enough information to reproduce your result and decide whether it applies to the captions they need.
