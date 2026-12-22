@@ -1,0 +1,71 @@
+---
+title: "WeatherNext 2: Can an AI Forecast Beat a No-Change Baseline?"
+excerpt: "Build a six-hour temperature forecast lab with WeatherNext 2 Mini, paired measurements, and a baseline you can explain in one sentence."
+category: tutorial
+tags:
+  - machine learning
+  - weather forecasting
+  - Hugging Face
+  - project ideas
+published: '2026-12-22'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+A forecast map can look convincing without answering a simple question. If the temperature is 24 °C now, does the model predict the temperature six hours later better than just guessing 24 °C again? That guess is called **persistence**, and it gives a final-year project a comparison readers can check.
+
+On December 14, Hugging Face published a guide to running WeatherNext 2 in Transformers, including a one-degree Mini checkpoint and a six-hour forecast example. Google DeepMind had already released the original model and weights. The recent development is the Transformers integration and its example workflow. [Hugging Face walkthrough](https://huggingface.co/blog/huggingface/forecasting-weather-with-transformers) · [Google DeepMind release](https://deepmind.google/blog/weathernext-ai-model-achieves-breakthrough-in-forecasting-cyclones/)
+
+## Start with one temperature series
+
+Use the Mini checkpoint and the sample initialization in the walkthrough to produce a six-hour forecast. Extract the 2 m air temperature for a few grid cells in one region. The walkthrough uses an initialization from October 7, 2024 at 00:00 UTC, so the six-hour target is October 7 at 06:00 UTC. Keep the timestamps in UTC throughout the experiment.
+
+For each grid cell, save three values in the same unit:
+
+- **Persistence:** the input temperature at the forecast start.
+- **Forecast:** the model's temperature for that cell six hours later. If you generate multiple ensemble members, use their mean for this comparison and record the member count and seed.
+- **Reference:** the temperature at the target time from a consistent, separately obtained verification dataset. If you use an analysis field, describe the experiment as verification against that analysis. For station observations, document the station-to-grid match and any elevation difference.
+
+The sample run is a way to check the pipeline. For an evaluation, collect multiple initialization times with matching references. Record which cycles you used before scoring, and include both daytime and overnight changes. If you tune the setup on some dates, reserve later dates for your final comparison. Verify that each input comes from the forecast start or earlier and that the reference is only read after prediction.
+
+## Score the same cases for both methods
+
+Export a CSV with one row per initialization time and grid cell. Include your identifying columns and the numeric columns `initial_c`, `forecast_c`, and `reference_c`. If the underlying fields are in kelvin, subtract 273.15 from all three when exporting. Keep a record of missing rows so both methods are scored on exactly the same cases.
+
+Save this as `score.py` and run `python score.py` beside `forecasts.csv`.
+
+```python
+from csv import DictReader
+from math import isfinite
+from statistics import mean
+
+errors = []
+with open("forecasts.csv", newline="", encoding="utf-8") as file:
+    for row in DictReader(file):
+        initial, forecast, reference = (
+            float(row[key])
+            for key in ("initial_c", "forecast_c", "reference_c")
+        )
+        if not all(map(isfinite, (initial, forecast, reference))):
+            raise ValueError("Resolve missing values before scoring.")
+        errors.append((abs(initial - reference), abs(forecast - reference)))
+
+if not errors:
+    raise ValueError("Provide at least one matched forecast.")
+
+baseline, model = map(mean, zip(*errors))
+print(f"Matched rows: {len(errors)}")
+print(f"Persistence MAE: {baseline:.2f} °C")
+print(f"WeatherNext MAE: {model:.2f} °C")
+if baseline > 0:
+    print(f"MAE reduction vs. persistence: {1 - model / baseline:.1%}")
+```
+
+Mean absolute error (MAE) is the average size of the miss. A negative reduction means persistence did better on your cases. Several nearby grid cells from the same forecast can share the same error, so report how many separate forecast dates you used alongside the row count.
+
+## Show when the forecast helps
+
+Plot forecast and persistence errors by initialization time. Then pick two cases for your demo, one where the model tracked a temperature change and one where persistence held up. Include the checkpoint revision, forecast lead time, reference source, grid matching method, and CSV in your repository. A reader should be able to rerun the scorer without downloading the model.
+
+An optional extension is to compare a six-hour forecast with a 24-hour forecast. The walkthrough explains how to feed each ensemble member's prediction back into the model to advance another six hours. Keep each lead time in its own result table and compute persistence from the original initialization for both. This is a historical evaluation project. Use your meteorological agency for operational forecasts and warnings. [Hugging Face forecast walkthrough](https://huggingface.co/blog/huggingface/forecasting-weather-with-transformers#run-a-forecast-in-transformers)
