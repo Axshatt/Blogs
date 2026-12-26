@@ -1,0 +1,45 @@
+---
+title: "TinyNX 145M: Build an Autocomplete Demo You Can Measure"
+excerpt: "Turn a newly released small language model into a focused writing assistant, then test whether its suggestions save editing effort."
+category: tutorial
+tags:
+  - language models
+  - developer tools
+  - project ideas
+published: '2026-12-26'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+A small autocomplete project gives you a concrete question to answer. When a student starts writing a campus announcement, can the next few suggested words help them finish it faster?
+
+TinyNX announced its 145-million-parameter base model this Christmas week. Its model card provides a CPU/GPU generation example and identifies a 4,096-token context window. Those properties make it a candidate for a short completion experiment. Check its behavior on your own writing before choosing it for a larger application. [TinyNX model card](https://huggingface.co/TinyNX/TinyNX-1.0-145M)
+
+## Keep the task small enough to review
+
+Choose one writing domain, such as event announcements. Collect 30 examples you wrote or have permission to use. For each example, keep a natural opening as the input and hide the rest as a reference. Include openings that mention dates, venues and names so you can inspect whether the model invents details.
+
+Keep 20 examples for developing the demo and reserve 10 for a final review. Present the input as a text prefix. The released checkpoint is a base completion model, so start with the continuation format demonstrated by its authors. Cap each suggestion at 24 new tokens and display it as a suggestion the writer can accept or dismiss. Keep the original typed text intact until the writer accepts an addition.
+
+## Record a reproducible generation setup
+
+Follow the model card's package installation and loading example in a virtual environment. It loads custom model code with `trust_remote_code=True`. Inspect the repository's configuration and modeling files, then use the same reviewed commit for both the tokenizer and model through their `revision` arguments. Record that revision with the installed package versions. Transformers supports loading custom architectures through its Auto classes. [Model loading example](https://huggingface.co/TinyNX/TinyNX-1.0-145M#quickstart) · [Transformers custom model guide](https://huggingface.co/docs/transformers/en/custom_models)
+
+For a first comparison, set `do_sample=False` and use the same token cap for every prefix. Decode only the generated token IDs after the input length, so the suggestion box shows the continuation. Save the input, continuation, generation settings and elapsed time for each request.
+
+Measure model loading separately from generation. Run one warm-up request before timing the saved examples. If you use a GPU, synchronize the device before starting and stopping the timer. Record the machine and device with the results so someone reading the project knows what the measurements describe.
+
+## Measure editing effort in the interface
+
+Build a page with a text area, a suggestion preview, and accept and dismiss controls. Request a suggestion after the writer pauses. Give every request an identifier tied to its input text and show the response only if that input still matches the current text. This prevents an older response from appearing after the writer has already moved on.
+
+Review the held-out examples with two or three people. Have them label each continuation as usable unchanged, usable after editing, or discarded. Also record invented dates, names and venues. A grammatically smooth addition that changes the event details needs to count as an error.
+
+For a timing exercise, ask reviewers to complete comparable announcements with suggestions enabled and disabled. Alternate which condition they try first, use different prompts to reduce memory effects, and save completion time alongside the edited text. Report the number of writers and examples. A small classroom study gives you observations about those users and tasks.
+
+## Package the evidence with the demo
+
+Publish the input examples, raw suggestions, review labels and a table of generation times. Include a few rejected continuations alongside accepted ones. Explain where editing took longer and whether factual mistakes caused the extra work.
+
+The model card contains author-reported benchmark results and example generations, including factual errors. Your autocomplete review answers a separate practical question about the writing domain you selected. Keep your measured acceptance rate and latency tied to the exact checkpoint, machine, and examples you used. [TinyNX examples and evaluation details](https://huggingface.co/TinyNX/TinyNX-1.0-145M)
