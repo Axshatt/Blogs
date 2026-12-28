@@ -1,0 +1,54 @@
+---
+title: "LeRobot Streaming: Build a Robot Dataset Loader Benchmark"
+excerpt: "Measure whether remote robot data arrives fast enough for your training loop, with a small dataset and a repeatable experiment."
+category: tutorial
+tags:
+  - robotics
+  - machine learning
+  - developer tools
+  - project ideas
+published: '2026-12-28'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+Before training a robot policy, try measuring the part that supplies its examples. A dataset loader benchmark can make a useful final-year project because it connects networking, video decoding, memory use and model training in one experiment.
+
+LeRobot's December 22 article describes an episode-based streaming loader available on its main branch. It fetches selected episodes remotely, keeps compressed video in a bounded memory pool, and decodes frames as needed. This creates an opportunity to test how much data preparation your own machine can sustain. [LeRobot streaming article](https://huggingface.co/blog/lerobot/streaming-dataloader)
+
+## Pick a small experiment you can repeat
+
+Start with one public robot dataset and a compatible policy from the LeRobot examples. Write down the dataset revision, camera count, policy, package versions, worker count and machine specifications. Pin the LeRobot commit that contains the streaming implementation. The article links the installation and streaming documentation for that branch.
+
+For the first experiment, choose a fixed number of training steps that fits your available hardware. Keep the batch size and policy constant. Run once with one loader worker and once with two. Repeat each configuration three times, alternating which one runs first. Use separate output directories so checkpoints and logs remain distinguishable.
+
+The documented switch for enabling streaming is `--dataset.streaming=true`. Add it to a working training command for your chosen dataset and policy. Get a short run to finish before extending the measurement window. [Streaming entry point and documentation](https://huggingface.co/blog/lerobot/streaming-dataloader#start-streaming)
+
+## Separate startup from steady training
+
+Record the time from launch to the first batch. Then measure a steady interval after initialization and any compilation finish. Include the interval length in your report. A loader that starts quickly can still stall later, while a slow first batch may be followed by stable training.
+
+Collect the following for each run:
+
+- Completed training steps and elapsed time during the measured interval.
+- Time waiting for the next batch, using a timer around the training loop's iterator access.
+- Peak resident memory across the training process and its loader workers.
+- Network bytes received, measured consistently on the same interface.
+- Any failed reads, retries or out-of-memory failures.
+
+If you compute delivered samples per second, use the number of samples actually consumed during the interval. Record whether the final batch was partial. For distributed training, state whether counts cover one process or the complete job.
+
+## Make cache state visible
+
+Give each configuration a separate empty cache for the first comparison and document what you cleared. Then repeat using its populated cache. Keep both results because your training environment may resemble either situation. Record other network activity and background CPU work when interpreting changes.
+
+Try one additional change after the worker experiment, such as reducing the active episode pool. Keep the rest of the settings fixed. Inspect memory use, training step time and the number of distinct episodes represented in a sample of batches. LeRobot notes that its pool-based sampling covers anchors while providing a bounded mix of active episodes. That makes episode variety a relevant observation alongside throughput. [Loader sampling design](https://huggingface.co/blog/lerobot/streaming-dataloader#turning-episodes-into-varied-batches)
+
+## Explain one bottleneck with evidence
+
+Build a report page that shows each run's configuration beside its measurements. Let readers compare startup delay, steady throughput and peak memory. Keep the raw logs downloadable, and link each chart to the runs used to produce it.
+
+If two workers improve throughput while using more memory, report both changes. If they increase CPU load with little improvement in step time, inspect decoding and model compute before trying more workers. Check that a faster run processed the same work successfully. A failed run belongs in the table with its reason.
+
+Finish the demo with the configuration you would choose for that machine and dataset, plus one case where it struggled. The deliverable is a repeatable benchmark and a decision backed by its measurements. The original LeRobot article reports larger training experiments under its own hardware and data conditions. Your results should carry your own setup and measured limits. [LeRobot benchmark context](https://huggingface.co/blog/lerobot/streaming-dataloader#does-it-keep-up-with-training)
