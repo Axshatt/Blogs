@@ -1,0 +1,53 @@
+---
+title: "Build an Agent Memory Test That Catches Outdated Answers"
+excerpt: "Give a project assistant a changing event schedule and measure whether it can distinguish the current plan from a historical one."
+category: tutorial
+tags:
+  - AI agents
+  - evaluation
+  - project ideas
+published: '2026-12-29'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+Your campus assistant remembers the original venue for a workshop. It also remembers the message moving the workshop to another building. When someone asks where to go, which record wins?
+
+In a December 28 community essay, agent-memory researcher Yang Lee discusses the difference between retrieving a record and deciding whether it still applies. The author proposes testing histories that differ in a temporal relationship. That proposal suggests a focused student project: a schedule assistant with a small test suite for changed plans. The essay presents a research perspective rather than a measured result for the assistant you build. [Yang Lee's essay](https://huggingface.co/blog/innovation64/ai-doesnt-understand-time-yet)
+
+## Create a schedule with an explicit history
+
+Invent a workshop and write a short event log. Use UTC timestamps with offsets for every record, and give each record a stable ID. Keep the source message intact alongside the fields your application extracts.
+
+For example, record an announcement on January 4 assigning Room A, followed by an update on January 7 moving the workshop to Room B with immediate effect. Ask two questions with an explicit reference time. On January 5, the expected venue is Room A. On January 8, it is Room B. Keep those expected answers in the test data before running a model.
+
+Then add a record published January 8 that announces a move to Room C effective January 10. A question about January 9 should still resolve to Room B. Store both when the message became available and when its instruction takes effect. Decide whether historical questions should use only information available at that time or all records available now. Label this choice in each test so the expected answer is unambiguous.
+
+## Compare three ways to answer
+
+Build the same question interface over three implementations:
+
+- A baseline that retrieves messages by text similarity and gives the selected messages to a model.
+- A version that supplies the complete short history, record IDs, timestamps and question time to the model.
+- A version that resolves the active schedule from structured records before asking the model to explain the result.
+
+For the structured version, start with one event, immediate updates and explicit future effective dates. If two records conflict without a defined precedence rule, return a clarification request. Add a cancellation case only after defining whether a later announcement can reinstate the event. These rules become part of the application specification and the expected-answer generator.
+
+Ask every implementation to return a venue or status plus the supporting record ID. Record the model revision, prompt and retrieved messages for each answer. A correct venue supported by an obsolete message should fail the evidence check.
+
+## Test changes one at a time
+
+Create 20 short histories with a few questions each. Include a future move, cancellation, a long original announcement followed by a brief correction, and two workshops whose names are similar. Keep entire histories together when dividing development and held-out tests.
+
+For each case, make a paired variant by changing one relevant timestamp or effective date. Work out the expected answer for both variants. Some pairs should change the correct venue. Others should preserve it, such as moving an irrelevant message to another date. This lets you observe both missed updates and unnecessary answer changes.
+
+Do one run with the original records, then another after compressing older messages into a summary. Save the summary as an artifact. Inspect whether it retains the effective dates, cancellation status and supporting record IDs needed to answer the held-out questions.
+
+## Report what failed and why
+
+Show answer accuracy and supporting-record accuracy separately. Include clarification cases in their own count, with an expected clarification label. Log request failures and malformed responses so they remain visible in the report.
+
+Review errors by looking at the actual messages supplied to the model. If the relevant update was absent, inspect retrieval. If it was present but ignored, inspect how the answer was selected. If the summary lost the date, compare it with the original record. This makes the report useful for choosing the next change to the system.
+
+Publish the fictional histories, expected answers, prompts and raw outputs with a small replay interface. Let a reader select a date and see the applicable venue beside its evidence. A project reviewer can then check a concrete behavior: whether the assistant updates its answer when a schedule change becomes effective.
