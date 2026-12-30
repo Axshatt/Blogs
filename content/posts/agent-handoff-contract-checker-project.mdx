@@ -1,0 +1,63 @@
+---
+title: "Build a Contract Checker for AI Agent Handoffs"
+excerpt: "Catch changed filenames, swapped roles, and missing requirements as a task passes through an AI workflow."
+category: tutorial
+tags:
+  - AI agents
+  - software development
+  - project ideas
+published: '2026-12-30'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+A task can arrive at the right tool with the wrong arguments. If an assistant is asked to copy a report into an archive, swapping the source and destination still produces a plausible-looking command. A contract checker gives your project a concrete way to catch that mistake before execution.
+
+A December 29 community experiment followed 300 function-calling tasks through chains of up to 64 agents. The authors compared free text, rewritten JSON and a checked card carrying the roles of values. Their published results come from one model and one run. They motivate an experiment on your own workflow, with its own measurements. [Agent handoff experiment](https://huggingface.co/blog/prabhatkr/agent-handoff-bfcl-live)
+
+## Choose a task with fields you can check
+
+Build a simulated file-copy assistant. Give it requests such as copying `reports/january.csv` to `archive/january.csv` while preserving the original. Use a mock tool that records calls in a log. This lets the demo inspect incorrect requests without moving actual files.
+
+Keep a confirmed task contract in application state. For each case, record the operation, source, destination and whether overwriting is allowed. The contract comes from a reviewed input form or a human-checked interpretation of the request. A mistake during that initial interpretation would otherwise be preserved by every later check.
+
+Pass the request through a planner, a summarizer and a tool-call generator. These can be three calls to the same model with different instructions. Save every intermediate message. Start with three stages so you can inspect the entire chain in a demo.
+
+## Validate before the mock tool runs
+
+Require the last stage to return a JSON object with exactly the expected fields. Compare that candidate with the stored contract. Give a failed check a visible status and retain the candidate for review.
+
+Here is a minimal validator for this deliberately narrow task. It preserves exact path strings and rejects additional fields. A real file operation would also need its own path and permission checks.
+
+```python
+def validate_copy_call(expected, candidate):
+    required = {"operation", "source", "destination", "overwrite"}
+    if not isinstance(candidate, dict) or set(candidate) != required:
+        return ["Unexpected call fields"]
+
+    errors = []
+    for field in required:
+        value = candidate[field]
+        if type(value) is not type(expected[field]):
+            errors.append(f"{field}: incorrect type")
+        elif value != expected[field]:
+            errors.append(f"{field}: changed value")
+    return sorted(errors)
+```
+
+Validate the stored contract when it enters the application too. In this version, the operation is `copy`, both paths are nonempty strings, and `overwrite` is a boolean. Parse the generated JSON before calling the validator. Record parsing failures alongside validation failures.
+
+## Make the failures visible
+
+Create 20 fictional requests covering similar filenames, nested directories and both overwrite settings. Reserve some requests for the final demonstration. Include paired cases where only the source or destination changes. Store the expected contract before generating responses.
+
+Run each request through two paths. The first produces a final call using only the intermediate messages. The second also supplies the stored contract and applies validation before the mock tool. Keep the model version, decoding settings and number of stages the same.
+
+Show the raw final-call accuracy for both paths. Then show how many candidate calls the checker accepted and how many it blocked. Record a blocked correct call as an unnecessary rejection. Keep initially misinterpreted contracts in a separate error count so a perfect agreement with the contract cannot hide an incorrect reading of the user request.
+
+## Build a replay page for reviewers
+
+Let a reader select a request and inspect its contract, intermediate messages, proposed call and validation result. Highlight the changed field. Add a small summary table with successful mock executions, blocked calls, JSON parsing failures and model request failures.
+
+As an extension, test what happens when the summarizer receives an unrelated note containing another filename. Keep the original task contract fixed and inspect which stages start using the distracting value. Publish those traces with the prompts and test cases. The result is a workflow debugging tool that makes a specific failure easy to reproduce and explain.
