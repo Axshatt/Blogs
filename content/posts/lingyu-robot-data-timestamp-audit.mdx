@@ -1,0 +1,49 @@
+---
+title: "LingYu Robotics V1.1: Build a Timestamp Audit Before Training"
+excerpt: "Inspect gaps, stream alignment and missing observations in robot demonstrations with a small, reproducible data-quality project."
+category: tutorial
+tags:
+  - robotics
+  - data engineering
+  - project ideas
+published: '2026-12-31'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+A robot camera and an arm controller can record at different speeds. Before pairing an image with an action, you need to know how their timestamps relate. A small audit tool can make those choices visible and give a final-year project a useful first deliverable before any policy training starts.
+
+LingYu Robotics released dataset V1.1.0 on December 30. Its announcement describes 2,683 episodes covering 47 tasks, with native MCAP recordings retaining individual stream frequencies. The stated rates include 45 Hz stereo video and 200 Hz arm joint commands. Those differences make timestamp inspection a practical place to begin. [LingYu release announcement](https://huggingface.co/blog/LingYu-Robotics/lingyu-real-world-robotics-dataset-v110-47-tasks)
+
+## Inspect one task and one episode
+
+Start with a single task subset and pin the dataset revision you use. The release announcement provides a selective download example and links to the dataset card's Python inspection instructions. It states that each MCAP file contains one complete episode. The public dataset uses CC BY-NC-SA 4.0, so include attribution and its license link when sharing derived artifacts. [Download and inspection instructions](https://huggingface.co/blog/LingYu-Robotics/lingyu-real-world-robotics-dataset-v110-47-tasks#getting-started)
+
+List every topic in one episode before decoding all its images. Record the message type, message count, first timestamp and last timestamp. Check which fields carry sensor acquisition time and which reflect recording time. Keep the timestamp type explicit in your export, and compare streams only after confirming that they use a compatible clock or applying a documented clock mapping.
+
+Export one CSV per topic containing an episode ID, topic name, sequence number and integer timestamp in nanoseconds. Keep records in file order for the first audit so sorting cannot hide a timestamp that moves backward.
+
+## Make gaps measurable
+
+For each topic, report duplicate timestamps, backward steps and the distribution of positive intervals. Include the median, a high percentile and the largest interval. Choose any gap threshold after inspecting the actual interval distribution, and save that threshold in the report.
+
+Use the nominal rates as context when reading the plots. A 45 Hz stream has a nominal interval of about 22.2 milliseconds, while 200 Hz corresponds to 5 milliseconds. A large interval is a candidate for review. Inspect neighboring messages to distinguish an interruption from an intentional rate change or an episode boundary.
+
+A useful first chart puts elapsed episode time on the horizontal axis and interval size on the vertical axis. Let a reviewer click a large gap and inspect the surrounding records. Record how many episodes you inspected before describing the issue as common.
+
+## Compare two pairing rules
+
+Choose a camera stream as the reference timeline. For each image timestamp, find a command using two rules. The nearest rule chooses the command closest in time. The previous rule chooses the most recent command whose timestamp is no later than the image.
+
+Keep both signed and absolute time differences. A nearest match can come from after the image. Whether that is appropriate depends on the training target and the meaning of each timestamp. A future action target can be intentional, while an observation feature needs its own availability rule.
+
+Apply a maximum permitted time difference and mark unmatched images as missing. Record their count instead of silently filling them. Compare how many rows each pairing rule retains and inspect examples where they choose different commands. Define tie handling explicitly, such as choosing the earlier command when distances are equal.
+
+## Turn the audit into a review page
+
+Show topic summaries, interval plots and a pairing comparison for each episode. Include the original timestamp fields, clock mapping and matching threshold beside the results. Add a filter for missing pairs and backward timestamps so a reviewer can inspect the cases that need attention.
+
+Test the tool with a tiny fixture before using the robot data. Give it a duplicate timestamp, an out-of-order record, a long gap and an image exactly halfway between two commands. Write the expected counts and selected matches by hand. These cases make your implementation's behavior easy to verify.
+
+Publish the audit code, configuration, dataset revision and a small metadata report. Keep training and validation episodes distinct when you later export aligned examples. The finished project should let someone explain which observations and commands were paired, which were excluded, and how changing the alignment rule changes the resulting data.
