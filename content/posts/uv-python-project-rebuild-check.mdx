@@ -1,0 +1,54 @@
+---
+title: "Start 2027 with a Python Project Someone Else Can Rebuild"
+excerpt: "Use uv to check a clean environment, detect stale dependency metadata, and document the setup your final-year project actually needs."
+category: tutorial
+tags:
+  - Python
+  - developer tools
+  - project ideas
+published: '2027-01-01'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+Before adding another feature to your final-year project, try handing its repository to someone who has never run it. Can they install the dependencies and reproduce one useful result? A clean rebuild is a small January milestone with an outcome you can demonstrate.
+
+Astral released uv 0.13.16 on December 16, including improvements to virtual-environment metadata and wheel installation. The release is a recent reason to revisit Python setup, while the workflow below uses uv's documented project locking features. [uv release notes](https://github.com/astral-sh/uv/releases/tag/0.13.16)
+
+## Choose one result to reproduce
+
+Pick a small command that exercises your project's normal entry point. For a classifier, use a fixed test fixture and record the output label. For a backend, start the service and make one documented request. Include the input fixture in the repository when you have permission to share it.
+
+Write the expected result before testing the setup. Record any external service, environment variable or data file the command requires. Give configuration variables example values in a template and explain how to obtain actual credentials where necessary. A dependency lockfile covers only part of the runtime setup.
+
+## Check the project metadata and lockfile
+
+For a project already managed with uv, commit its `pyproject.toml` and `uv.lock` along with the intended Python version selection. Record the uv version used for the rebuild. Use a fresh checkout or a disposable copy of the committed source so the experiment cannot accidentally reuse an existing project environment.
+
+Run these commands from that copy:
+
+```bash
+uv --version
+uv lock --check
+uv sync --locked
+uv run --locked python --version
+```
+
+The lock check detects when project metadata requires a lockfile update. `--locked` causes a command to fail if the lockfile needs changing. After these checks, run your chosen application command through `uv run --locked` as well. If your project needs an optional extra, include the same extra in both synchronization and execution. [uv locking and syncing documentation](https://docs.astral.sh/uv/concepts/projects/sync/)
+
+Keep the output and exit code from the installation and application command. If installation succeeds but the application fails, investigate the actual missing requirement before calling the setup reproducible. A database migration or unlisted model file can matter just as much as a Python package.
+
+## Deliberately test a stale lockfile
+
+In the disposable copy, add a new dependency to `pyproject.toml` without updating `uv.lock`. Run `uv lock --check` again and verify that it fails. Then restore the metadata from the committed version. This shows that the check can detect a mismatch in your repository.
+
+If you intend to update dependencies, do that in a separate change. Review the updated lockfile and rerun the application example before committing it. uv keeps previously locked versions when they remain compatible, and publishing a new package version alone does not make the existing lockfile stale. [Lockfile update behavior](https://docs.astral.sh/uv/concepts/projects/sync/#upgrading-locked-package-versions)
+
+## Ask another machine to run the same example
+
+Have a teammate repeat the documented commands on a supported machine. Record the operating system, CPU architecture and Python version with the result. For ML projects, also record the compute backend and any driver requirements. Compare output using a tolerance you defined in advance if the computation can vary numerically.
+
+Track installation time separately from application execution time. If you report timings, say whether the package cache was already populated. A successful cached run and a successful first installation answer different practical questions for someone trying your project.
+
+Add a short setup section to your README containing the exact command, input fixture and expected outcome. Keep a checklist of the machines on which that procedure passed. Your finished deliverable is a repository another person can run, plus a small check that catches dependency metadata drifting away from its lockfile.
