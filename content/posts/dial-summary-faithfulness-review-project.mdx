@@ -1,0 +1,49 @@
+---
+title: "DIAL Models: Build a Summary Review Tool That Checks Missing Facts Too"
+excerpt: "Compare a base model and a faithful-summary variant using source evidence, required facts and a small human review workflow."
+category: tutorial
+tags:
+  - language models
+  - summarization
+  - project ideas
+published: '2027-01-02'
+draft: false
+author: Akshat Singh
+featured: true
+---
+
+A summary can avoid invented details and still leave out the one fact its reader needs. For a student project, measure both. Build a review tool that shows whether a summary stays supported by its source and whether it preserves a short list of required facts.
+
+Abacus.AI announced DIAL on January 1, releasing model variants for behaviors including faithful summaries. The company describes DIAL as changing internal activation levels and provides full-weight and GGUF builds. Its announcement also notes that faithful variants can omit details. That tradeoff gives a source-based summarization project a concrete comparison to investigate. [DIAL announcement](https://huggingface.co/blog/abacusai/introducing-dial)
+
+## Start with documents you can review completely
+
+Choose 20 short documents you wrote or have permission to use. Campus event notices, equipment instructions and project status updates make manageable examples. Keep each document short enough for a reviewer to read alongside its summary.
+
+Before generating anything, annotate three to five required facts per document. For an event notice, those might be the registration deadline, location, eligibility and cancellation conditions. Save the source span supporting each fact. Include negations, exceptions and numbers in some documents so the review has more to check than the general topic.
+
+Use a few documents to develop the interface and prompt, then freeze the prompt and reserve the rest for evaluation. Keep source versions and expected facts with the test data.
+
+## Compare a matching pair of models
+
+Select a released faithful variant and its corresponding base model. Check both model cards for licensing, inference instructions and hardware requirements. Keep the runtime, quantization level, prompt, context limit and output cap aligned. Record exact model revisions and runtime versions with each result.
+
+The announcement links a 12B Gemma faithful GGUF build and a side-by-side demo. If you cannot run the matching pair on your hardware, develop the review interface using saved outputs, then arrange a paired run before reporting model comparisons. Keep any output from a hosted demo labeled with the configuration you could verify. [Released models and demo links](https://huggingface.co/blog/abacusai/introducing-dial#run-one-now)
+
+Ask both models to summarize the same source for the same reader. For example, request a short notice for someone deciding whether and how to attend an event. Save the full response, including any refusal or incomplete output. Log inference failures and actual response length.
+
+## Review claims and coverage separately
+
+Present the outputs with anonymous labels so reviewers do not know which model produced each one. Let them split a summary into factual claims and link each claim to a source span. Use three review labels: supported, contradicted and unsupported. A claim combining several facts needs evidence for each part.
+
+Then show the required-fact checklist. For each item, mark whether the summary communicates it correctly. A model that preserves a deadline but drops an eligibility restriction should receive credit for the deadline and a missing-fact mark for the restriction.
+
+Have a second reviewer independently label at least a subset. Save disagreements and the final resolution. This gives your report a record of judgments that were ambiguous, especially when a summary paraphrases a condition.
+
+## Report the tradeoff your users face
+
+For each model, show the number of reviewed documents, total claims, contradicted claims, unsupported claims and required facts covered. Include both per-document results and pooled counts. Mark empty summaries explicitly so they cannot appear successful merely because they contain no unsupported claims.
+
+Look at response length beside coverage. If one model writes much shorter summaries, test a second, prespecified length instruction on a fresh set before deciding whether the difference comes from summarization style. Keep that follow-up separate from the initial comparison.
+
+Publish the review interface, prompts, source annotations and anonymized outputs where permissions allow. Include one example with an unsupported statement and another with an important omission. Your demo should let a reader inspect the exact source evidence behind the scores and choose the balance of brevity and coverage their task requires.
